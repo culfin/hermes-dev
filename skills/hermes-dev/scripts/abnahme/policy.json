@@ -1,0 +1,13 @@
+{
+  "provider": "openai-codex",
+  "routine": "gpt-6.2-sol",
+  "standard": "gpt-6.3-astra",
+  "review": "gpt-6.3-astra",
+  "second": "sonnet",
+  "critical_second": "opus",
+  "quota_stop": 95,
+  "boards": [],
+  "review_enabled": false,
+  "claude_bin": "",
+  "quota_probe": ""
+}

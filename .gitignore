@@ -1,0 +1,28 @@
+# Abhängigkeiten und Build-Ausgaben
+node_modules/
+dist/
+build/
+target/
+coverage/
+
+# Umgebung — nie einchecken
+.env
+.env.*
+!.env.example
+
+# Claude Code: lokale Einstellungen bleiben lokal, Themenregeln gehören ins Repo
+.claude/*
+!.claude/rules/
+
+# Local worktrees
+.worktrees/
+
+# System
+.DS_Store
+
+__pycache__/
+*.pyc
+.venv/
+*.log
+*.db
+.idea/
