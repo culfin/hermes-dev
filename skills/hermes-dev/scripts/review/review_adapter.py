@@ -13,8 +13,8 @@ def verify(ok):
         raise ValueError("review unavailable")
 
 def main():
-    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-    from abnahme.routing import POLICY, second
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from settings import POLICY, second
     verify(sys.argv[1:]==["--review"] and POLICY.get("review_enabled") is True)
     cli=Path(POLICY["claude_bin"])
     verify(cli.is_absolute() and cli.is_file() and os.access(cli,os.X_OK))

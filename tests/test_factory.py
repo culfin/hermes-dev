@@ -11,8 +11,8 @@ import unittest.mock
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills/hermes-dev/scripts"
 sys.path.insert(0, str(SCRIPTS))
-from abnahme import abnahme as gate
-from abnahme import routing
+from review import evidence as gate
+from review import routing
 
 
 class FactoryTests(unittest.TestCase):
@@ -35,9 +35,30 @@ class FactoryTests(unittest.TestCase):
         self.assertEqual(routing.second(gate.encode(packet)), "opus")
 
     def test_missing_proof(self):
-        import abnahme
-        with unittest.mock.patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(abnahme.guard("kanban_complete", {})["action"], "block")
+        import review
+        from types import SimpleNamespace
+        ctx = SimpleNamespace(services=SimpleNamespace(profile='demo'),
+                              session=SimpleNamespace(kanban_task_id='synthetic'))
+        with unittest.mock.patch.object(review.board, 'read', side_effect=ValueError("No current claim")):
+            with self.assertRaises(ValueError):
+                review.authorize(ctx, "kanban_complete", {})
+
+    def test_disabled_defaults(self):
+        self.assertFalse(routing.BOARDS)
+        self.assertIs(routing.POLICY['review_enabled'], False)
+        self.assertFalse(routing.POLICY['claude_bin'])
+
+    def test_review_effort(self):
+        self.assertEqual(routing.decision('typo','review')['effort'], 'medium')
+        self.assertEqual(routing.decision('SQL','review')['effort'], 'high')
+
+    def test_security_paths(self):
+        import runpy
+        triggers=runpy.run_path(str(SCRIPTS/'gate-tier.py'))['slim_triggers']
+        for path,expected in [('.env',True), ('config/.ENV.dev',True), ('config/.env.local',True),
+                              ('oauth.py',True), ('src/password.js',True), ('src/menu.py',False),
+                              ('src/my.environment',False)]:
+            self.assertEqual(any(t.startswith('+ security:') for t in triggers([(path,1)],'feat')), expected)
 
     def test_new_file_invalidates_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -61,10 +82,16 @@ class FactoryTests(unittest.TestCase):
             self.assertNotEqual(first["tree"],final["tree"])
 
     def test_adapter(self):
+        self.check_adapter("review")
+
+    def test_catalog_adapter(self):
+        self.check_adapter("hermes-dev")
+
+    def check_adapter(self, dirname):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            module = root/"abnahme"
-            shutil.copytree(SCRIPTS/"abnahme",module)
+            module = root/dirname
+            shutil.copytree(SCRIPTS/"review",module)
             policy = dict(routing.POLICY, boards=["demo"], review_enabled=False,
                           claude_bin=str(root/"fake"), quota_probe="")
             data = gate.encode({"board":"demo","criteria":"Doku","diff":"+Test"})
