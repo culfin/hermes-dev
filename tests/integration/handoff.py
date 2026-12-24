@@ -7,6 +7,7 @@ from hermes_cli.kanban_db_connect import connect
 from types import SimpleNamespace
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'skills/hermes-dev/scripts'))
 import review
+from fixture import install_runner
 from review import evidence as g
 
 class Lab(unittest.TestCase):
@@ -22,7 +23,7 @@ class Lab(unittest.TestCase):
   home=self.root/'profiles'/self.board
   home.mkdir(parents=True)
   cfg=patch.multiple(review.routing,HOME=home,BOARDS=frozenset({self.board}),
-                     POLICY=dict(review.routing.POLICY, review_enabled=True))
+                     POLICY=dict(review.routing.POLICY, review_enabled=True, verify_bin=install_runner(home)))
   cfg.start()
   self.addCleanup(cfg.stop)
   self.db=self.root/'kanban/boards'/self.board/'kanban.db'
@@ -78,7 +79,7 @@ class Lab(unittest.TestCase):
  def blocked(self):
   result=self.guard('kanban_complete',self.args)
   return result and result.get('action')=='block'
- def enter(self):
+ def enter(self,url=''):
   self.assertTrue(self.blocked())
   stamp=self.guard('kanban_request_review',dict(self.args,metadata={'base':self.base}))
   self.assertEqual(stamp['action'],'modify',stamp)
@@ -87,11 +88,14 @@ class Lab(unittest.TestCase):
   self.admit(run.current_run_id,"reviewer")
   os.environ.update(HERMES_SESSION_ID='reviewer',HERMES_KANBAN_RUN_ID=str(run.current_run_id))
   self.assertTrue(self.blocked())
-  self.req=dict(base=self.base,criteria='Zeitfenster in Minuten vorwärts modulo 1440, gleich bedeutet 0.',tests='python3 test_calc.py erfolgreich, drei Fälle.')
+  checked=json.loads(review.verify(self.ctx,self.base,url))
+  self.assertIn('verified',checked)
+  evidence=json.dumps(checked['verified'],sort_keys=True,separators=(',',':'))
+  self.req=dict(base=self.base,criteria='Zeitfenster in Minuten vorwärts modulo 1440, gleich bedeutet 0.')
   prepared=json.loads(review.review(self.ctx,self.req))
   self.assertIn("packet",prepared)
   self.req['approved_sha256']=prepared['packet']
-  return g.package(self.w,self.board,self.t,self.r,self.base,'Zeitfenster in Minuten vorwärts modulo 1440, gleich bedeutet 0.','python3 test_calc.py erfolgreich, drei Fälle.')
+  return g.package(self.w,self.board,self.t,self.r,self.base,'Zeitfenster in Minuten vorwärts modulo 1440, gleich bedeutet 0.',evidence)
  def issue(self,packet):
   with patch.object(g.subprocess,'run',wraps=subprocess.run) as call:
    orig=call._mock_wraps

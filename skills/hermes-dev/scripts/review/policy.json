@@ -9,5 +9,10 @@
   "boards": [],
   "review_enabled": false,
   "claude_bin": "",
-  "quota_probe": ""
+  "quota_probe": "",
+  "verify_bin": "",
+  "gh_bin": "",
+  "ui_required": false,
+  "retry_epoch": 0,
+  "measure_usage": false
 }

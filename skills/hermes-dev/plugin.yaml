@@ -1,11 +1,14 @@
 name: hermes-dev
-version: "3.0.0"
+version: "3.1.0"
 description: "Hermes Dev routes Kanban work and requires an independent Claude review for code changes."
 requires_hermes: ">=1.1.0"
 provides_tools:
   - hermes_review
+  - hermes_status
+  - hermes_verify
 provides_hooks:
+  - api_request_error
+  - post_api_request
   - pre_tool_call
-  - transform_tool_result
 provides_middleware:
   - llm_request

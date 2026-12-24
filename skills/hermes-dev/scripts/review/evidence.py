@@ -20,11 +20,10 @@ def snapshot(root,base):
         def git(*args):
             return subprocess.check_output(['/usr/bin/git','-c','core.hooksPath=/dev/null',*args],
                 cwd=root,env=env,stderr=subprocess.DEVNULL,timeout=12)
-        require(Path(git('rev-parse','--show-toplevel').decode().strip()).resolve()==root.resolve()
-                and (root/'.git').is_file(),'Kein zugewiesener Git-Worktree')
-        head=git('rev-parse','HEAD').decode().strip()
+        top,head,branch=git('rev-parse','--show-toplevel','HEAD','--abbrev-ref','HEAD').decode().splitlines()
+        require(Path(top).resolve()==root.resolve() and (root/'.git').is_file() and branch!='HEAD',
+                'Check assigned worktree and branch.')
         git('merge-base','--is-ancestor',base,head)
-        branch=git('symbolic-ref','--short','HEAD').decode().strip()
         index=subprocess.check_output(['/usr/bin/git','--no-optional-locks','diff','--cached','--no-ext-diff',
             '--no-textconv','--no-color','--no-renames','--binary',head,'--'],cwd=root,
             env={k:v for k,v in env.items() if k!='GIT_INDEX_FILE'},stderr=subprocess.DEVNULL,timeout=12)

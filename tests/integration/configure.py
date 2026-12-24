@@ -24,11 +24,12 @@ else:
  model=sys.argv[sys.argv.index('--model')+1]
  path=pathlib.Path(__file__).parent/'calls'
  with path.open('a') as f:f.write(model+'\\n')
- text='PASS\\nIncludes control.' if 'assert elapsed(1439,0)' in d['diff'] else 'CHANGES\\nMissing boundary test.'
+ text='PASS\\nAcceptance: Includes control.\\nCorrectness: Checked boundary.' if 'assert elapsed(1439,0)' in d['diff'] else 'CHANGES\\nMissing boundary test.'
  print(json.dumps(dict(result=text,modelUsage={'claude-'+model+'-5-6':{}})))
 """)
 cli.chmod(0o700)
-cfg.update(boards=[home.name],review_enabled=True,claude_bin=str(cli))
+from fixture import install_runner
+cfg.update(verify_bin=install_runner(home),boards=[home.name],review_enabled=True,claude_bin=str(cli))
 p=home/'hermes-dev'/'policy.json'
 p.parent.mkdir(exist_ok=True)
 p.write_text(json.dumps(cfg))

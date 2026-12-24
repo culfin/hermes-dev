@@ -1,12 +1,52 @@
 """SDK workflow. Review receipts never leave the reviewing process as authority."""
 import json
 import threading
-from . import board, routing
+import time
+from . import board, routing, verification, metrics
+from pathlib import Path
 from . import evidence as g
 
-GUARDED = {'kanban_create','kanban_request_review','kanban_request_changes','kanban_complete'}
+GUARDED = {'kanban_unblock','kanban_create','kanban_request_review','kanban_request_changes','kanban_complete'}
 _lock = threading.Lock()
 _proof = None
+_verified = None
+
+
+def verify(ctx, base, published_pr=""):
+    """Reserve each test attempt before running it. Failures survive a worker restart."""
+    global _verified, _proof
+    if not _lock.acquire(False):
+        return json.dumps({'blocked':'Verification or review in progress.'})
+    try:
+        card = board.read(ctx,{})
+        g.require(card and card.role=='review' and not board.marker(ctx,card,'handoff'),
+                  'Requires an independent review without pending handoff.')
+        state, diff = g.snapshot(card.root,base)
+        g.require(state==card.metadata['factory_state'],'Changed since handoff.')
+        verification.remote(card,state,published_pr)
+        key=(card.identity(),state,published_pr)
+        if _verified and _verified[0]==key:
+            return json.dumps({'verified':_verified[1]})
+        _proof = _verified = None
+        folder = Path(ctx.services.data_dir)/'checks'
+        folder.mkdir(mode=0o700,parents=True,exist_ok=True)
+        fingerprint = [card.home.name,card.task,state,routing.POLICY['retry_epoch']]
+        marker = folder/g.sha(g.encode(fingerprint))
+        try:
+            marker.touch(mode=0o600,exist_ok=False)
+        except FileExistsError:
+            raise ValueError('Unchanged failed or uncertain attempt. Fix or reconcile before retry.')
+        proof = verification.execute(card,state,diff,published_pr)
+        g.require(g.snapshot(card.root,base)[0]==state and board.read(ctx,{}).identity()==card.identity(),
+                  'Candidate or claim changed during verification.')
+        marker.unlink()
+        _verified=(key,proof)
+        return json.dumps({'verified':proof})
+    except Exception as exc:
+        _proof = _verified = None
+        return json.dumps({'blocked':str(exc) if type(exc) is ValueError else 'Verification unavailable.'})
+    finally:
+        _lock.release()
 
 
 def model_route(ctx):
@@ -15,17 +55,23 @@ def model_route(ctx):
     card = board.read(ctx, {})
     if not card:
         return None
+    verification.preflight(card)
     prior = card.metadata.get('factory_route', {})
     route = routing.decision(card.brief, card.role, card.returns, card.finding, prior_high=prior.get('risk')=='high')
     return routing.available(card.home, route)
 
 
 def handoff(card, args):
+    from . import reuse
+    reuse.require_plan(card.brief)
     g.require(card.role!='review', 'A reviewer cannot request self-review.')
     g.require(args.get('reviewer') in (None, '', card.home.name), 'Cross-profile review refused.')
     meta = dict(args.get('metadata') or {})
     state, diff = g.snapshot(card.root,meta.get('base',''))
-    meta.update(factory_state=state, factory_route=routing.decision(card.brief,'review',card.returns,diff),
+    if card.role=='fix' and card.metadata.get('factory_state')==state:
+        g.require(card.metadata.get('retry_epoch',0)!=routing.POLICY['retry_epoch'],
+                  'Unchanged rejected revision. Resolve the finding before resubmitting.')
+    meta.update(retry_epoch=routing.POLICY['retry_epoch'],factory_state=state, factory_route=routing.decision(card.brief,'review',card.returns,diff),
                 worker_session_id=card.session)
     return {'metadata':meta}
 
@@ -42,6 +88,11 @@ def prepare(ctx, name, args, *, check_quota=False):
 
 
 def authorize(ctx, name, args):
+    if name=='kanban_unblock':
+        if ctx.services.profile in routing.BOARDS:
+            from . import reuse
+            reuse.unblock(ctx.services.profile_home,args,routing.SKILL)
+        return
     if name=='kanban_create':
         patch = prepare(ctx,name,args,check_quota=True)
         if patch:
@@ -58,7 +109,7 @@ def authorize(ctx, name, args):
         routing.available(card.home,meta['factory_route'])
         board.marker(ctx,card,'handoff',[name,meta,args.get('summary'),args.get('reviewer')])
         return
-    if (name=='kanban_complete' and card.role=='build' and not card.prior
+    if (name=='kanban_complete' and card.role=='build' and not card.prior and card.contract=='local-only'
             and '/dev check' in card.brief.lower()
             and any(word in card.brief.lower() for word in ('read-only','nur lesend','keine änderungen'))
             and not board.marker(ctx,card,'handoff') and g.unchanged(card.root)):
@@ -72,6 +123,8 @@ def authorize(ctx, name, args):
             prior_high=card.metadata['factory_route']['risk']=='high'))
         board.marker(ctx,card,'handoff',[name,reason,state])
         return
+    from . import reuse
+    reuse.review(card.brief,args.get("metadata"))
     proof = _proof
     g.require(not _lock.locked() and proof and proof[0]==card.identity(),'No current independent Claude PASS.')
     _,digest,state,result = proof
@@ -82,7 +135,13 @@ def authorize(ctx, name, args):
     g.require(not board.marker(ctx,card,'handoff'),'Pending change request.')
     g.require(any(receipt in text and digest in text and 'PASS' in text for text in card.comments),
               'Record PASS, receipt and digest on this card.')
+    url=meta.get('published_pr','')
+    g.require(_verified and _verified[0]==(card.identity(),state,url),'Missing verification or PR mismatch.')
+    verification.remote(card,state,url)
     g.require(g.snapshot(card.root,state['base'])[0]==state,'Files changed since review.')
+    current=board.read(ctx,args)
+    g.require(current.identity()==card.identity() and current.contract==card.contract,
+              'Claim or contract changed during final checks.')
 
 
 def review(ctx,args):
@@ -93,8 +152,11 @@ def review(ctx,args):
         card = board.read(ctx,args)
         g.require(card and card.role=='review','No active review.')
         g.require(not board.marker(ctx,card,'handoff'),'Pending handoff.')
+        g.require(_verified and _verified[0][:2]==(card.identity(),card.metadata['factory_state']),
+                  'Run hermes_verify on this revision first.')
+        evidence=json.dumps(_verified[1],sort_keys=True,separators=(',',':'))
         def package():
-            return g.package(card.root,card.home.name,card.task,card.prior,args['base'],args['criteria'],args['tests'])
+            return g.package(card.root,card.home.name,card.task,card.prior,args['base'],args['criteria'],evidence)
         data = package()
         state = json.loads(data)['state']
         g.require(state==card.metadata['factory_state'],'Worktree differs from the submitted state.')
@@ -107,8 +169,16 @@ def review(ctx,args):
         g.require(args['approved_sha256']==digest,'The approved packet has changed.')
         g.require(routing.POLICY['review_enabled'] is True,'Review is disabled.')
         g.require(card.identity()==board.read(ctx,args).identity(),'Worker claim changed.')
+        verification.remote(card,state,_verified[0][2])
         board.marker(ctx,card,'attempt',digest)
-        result = g.call(data)
+        start=time.monotonic()
+        result=None
+        try:
+            result = g.call(data)
+        finally:
+            metrics.record(ctx,card,digest,'claude-code',
+                           result['models'][0] if result else None,time.monotonic()-start,
+                           result.pop('usage',None) if result else None,not result,'second_opinion')
         g.require(card.identity()==board.read(ctx,args).identity() and package()==data,'Review state changed.')
         if result['review'].splitlines()[0]=='PASS':
             result['claude_receipt']=g.sha(g.encode([digest,card.key,result]))

@@ -1,18 +1,18 @@
 # Edge cases
 
 ## Lab setup and isolated Git worktrees
-Lege die Karte mit project="", workspace_kind=worktree, absolutem workspace_path und initial_status=blocked an. Vergleiche Pfad, Worktree und die ausdrücklich leere Projektbindung im Erstellungsereignis mit dem Laborauftrag. Bleibt ein Zweifel, halte die Karte gesperrt. Keine Produkte, öffentlichen Änderungen oder fremden Daten. Erst nach geprüfter Zuordnung entsperren. Der Worker prüft Zweig und Basis im zugewiesenen Worktree.
+Use synthetic data and a dedicated repository with no remotes. Set project="", workspace_kind=worktree, an absolute workspace_path and initial_status=blocked. Verify the creation event, path and null project binding before release. Never fall back to a real project or create a second card.
 
 ## Clarification and recovery
-Bei fehlender Entscheidung Frage, Optionen und betroffene Aktion auf der Karte festhalten. Nur die Leitung ordnet die ausdrückliche Antwort zu. Weder ein neuer Status noch ein Kommentar eines anderen Workers ist eine Freigabe. Alte Läufe, Dateien und Tests vor dem Fortsetzen abgleichen. Nach einem Prozesswechsel braucht der Reviewer ein neues Urteil.
+Record the question, options, scope and risks on the original card. Only the coordinator records the owner's explicit decision. Another worker or an unrelated comment cannot authorize an action. Compare the last run, files, tests, current blockers and valid claim before resuming.
 
 ## Quotas and notifications
-Ein fehlendes Modell, erschöpftes Kontingent oder unbestätigter Versand blockiert den Abschluss. Kein Anbieterwechsel und keine automatischen Mehrkosten. Bei einer automatischen Benachrichtigung nur die benannte Karte lesen, Lauf und Status abgleichen. Eine erneute Freigabe nach geänderter Basis oder geändertem Diff bezieht sich auf ein neues Paket.
+On a missing model, exhausted subscription or uncertain delivery, keep the card open and identify the next decision. Never switch providers or incur automatic charges. A notification warrants reading the named card and checking its current run, without automatically starting work. A changed base or diff requires fresh approval.
 
 ## Handoff recovery
-Vor jeder Wiederholung kanban_show neu lesen. Board, Karte, Run, Claim samt Ablauf, Rolle, letzten bestätigten Wechsel, Worktree, Basis, vollständigen Snapshot und vorgemerkte Route vergleichen. Eine vorgemerkte Route ist nur eine Absicht. Der Kurzprüfwert von check-evidence.py ersetzt weder Snapshot noch Paket-Hash.
+Read kanban_show again. Match board, card, run, claim expiry, role, confirmed transition, worktree, base and full snapshot. A proposed route is not proof of dispatch. A short checklist ID cannot replace the packet digest.
 
-- Bestätigtes review_requested oder changes_requested zum Run → nur berichten. Kein weiterer Aufruf, Kommentar oder Lauf.
-- Eindeutig ausstehend und eigener gültiger Claim → bei unverändertem Stand und gültiger Freigabe ausschließlich den fehlenden Werkzeugaufruf mit identischen Eingaben wiederholen.
-- Fremder oder abgelaufener Claim, neuerer Wechsel, Sperre oder Widerspruch → keine Aktion. Stand und nächsten Prüfpunkt melden. Keine direkten Reparaturen an der Datenbank.
-- Der lokale Versandvermerk zeigt einen Versuch, kein Urteil. Bei unklarer Zustellung den Versand klären und bis dahin blockieren. Keine automatische Wiederholung. Nach Prozessverlust niemals ein altes PASS übernehmen. Vor einer neuen Übermittlung separaten Review-Lauf und Freigabe für das aktuelle Paket prüfen.
+- For an already confirmed review_requested or changes_requested, report the result and stop.
+- Retry only a demonstrably missing local transition with identical input, an active claim, unchanged state and valid approval.
+- For conflicting facts or an expired or foreign claim, stop and report the next check. Never edit the database directly.
+- A submission marker records an attempt. Reconcile uncertain delivery before another review. Process loss invalidates a prior PASS. Never clear a marker to retry. Check the operator's recovery decision and the current packet before any new submission.

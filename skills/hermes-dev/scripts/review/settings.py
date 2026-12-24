@@ -27,7 +27,10 @@ def load():
         limit = policy['quota_stop']
         if type(limit) not in (int, float) or not 0 < limit <= 100:
             raise ValueError('Check quota threshold')
-        for key in ('quota_probe', 'claude_bin'):
+        if type(policy['retry_epoch']) is not int or policy['retry_epoch']<0 or any(
+                type(policy[k]) is not bool for k in ('ui_required','measure_usage')):
+            raise ValueError('Check retry and browser policy')
+        for key in ('quota_probe', 'claude_bin', 'verify_bin', 'gh_bin'):
             path = policy[key]
             if not isinstance(path, str) or (path and not Path(path).is_absolute()):
                 raise ValueError('Expected an absolute executable path')

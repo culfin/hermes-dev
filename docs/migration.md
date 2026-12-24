@@ -1,5 +1,13 @@
 # Migration and rollback
 
+## From 3.0 to 3.1
+
+Keep the previous pin and private policy. Finish or safely block open work in the original profile. Test 3.1 in a fresh profile and create its policy from the new template. A 3.0 policy lacks required keys and disables the workflow. Set verify_bin, gh_bin where required, ui_required, retry_epoch and measure_usage. Review every setting before enabling submission. The review tool no longer accepts test text. Use hermes_verify first. Validate one failure and a fresh pass in a disposable worktree.
+
+To roll back, stop dispatch in the test profile and disable the plugin. Return to the 3.0 pin and its original profile and policy. Do not copy receipts, retry state or active cards across versions.
+
+## From 2.0
+
 Version 3 changes the installation layout and qualified skill name. Save the previous version, settings and enablement state. Finish or safely block open work in its original profile. Do not rewrite existing cards or transfer receipts.
 
 Test the [bundle](operations.md) in a separate named profile. Replace separate skill and legacy plugin installation steps with one pinned install. Move approved settings into a fresh profile policy using the current template. Review every field. The new card skill is hermes-dev:workflow. The worker request determines the effective route. Test synthetic rejection, correction, stale evidence and closure before adopting it.

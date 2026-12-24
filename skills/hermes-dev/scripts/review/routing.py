@@ -51,24 +51,7 @@ def creation(args,home,*,check_quota=True):
     if args.get('project')=='':
         require(args.get('initial_status')=='blocked' and Path(args.get('workspace_path','')).is_absolute(),
                 'Create lab tasks blocked with an absolute path')
+    from . import reuse
+    reuse.create(args)
     route=available(home,decision(args.get('title','')+' '+(args.get('body') or ''),'build'),check_quota=check_quota)
     return {k:route[k] for k in ('model','provider')}
-
-def compact(tool_name,args,result,**kwargs):
-    if tool_name!='kanban_show' or not isinstance(result,str):
-        return
-    try:
-        row=json.loads(result)
-        task=row['task']
-        if not isinstance(task,dict) or not all(k in row for k in ('events','comments','runs','worker_context')):
-            return
-        if SKILL not in (task.get('skills') or []):
-            return
-        if task.get('id')!=(args.get('task_id') or os.environ.get('HERMES_KANBAN_TASK')):
-            return
-        if row.get('error') or row.get('parents') or row.get('children') or row.get('unsatisfied_parents'):
-            return
-        row.pop('worker_context')
-        return json.dumps(row,ensure_ascii=False,separators=(',',':'))
-    except (ValueError,KeyError,TypeError):
-        return

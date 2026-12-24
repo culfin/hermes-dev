@@ -1,7 +1,5 @@
-# hermes-dev
+# Hermes Dev
 
-Entwickle ausschließlich mit synthetischen Testdaten. Keine produktiven Profile, Datenbanken, Kontoanmeldungen oder absoluten Rechnerpfade einchecken. Teste Änderungen am Plugin in einem isolierten Hermes-Profil und führe `python3 -B -m unittest discover -s tests -v` aus.
+Use English for all names, documentation and workflow instructions. Preserve external protocol keys and localized input. Use synthetic data only. Keep real profiles, private files, machine paths, credentials and model transcripts out of Git.
 
-Bewahre die Trennung von Umsetzung und Review. Ein fehlender oder veralteter Beleg muss den Abschluss blockieren. Dokumentiere neue Konfigurationsfelder, Grenzen und den Rückweg im Handbuch. Veröffentliche keine lokalen Einstellungen und keine Modellprotokolle.
-
-Use English names for files, modules, tools, configuration keys, headings and public commands. Preserve external protocol keys and localized user input.
+Change skills using test-first scenarios. Run the unit suite, isolated SDK installation, handoff and acceptance tests. Keep implementation and review independent. Missing or stale evidence must prevent completion. Update the operator handbook for configuration, boundaries and rollback.
