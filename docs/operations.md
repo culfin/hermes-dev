@@ -19,7 +19,7 @@ After reviewing the files, run this command in an unused demo profile.
 hermes -p demo plugins install 'culfin/hermes-dev#skills/hermes-dev' --ref "$HERMES_DEV_SHA" --enable
 ```
 
-Skip the local install below if you used the public command. Continue with the private policy setup.
+If you installed from GitHub, continue with [private policy setup](#private-policy-setup).
 
 ## Isolated installation
 
@@ -31,7 +31,9 @@ hermes plugins validate skills/hermes-dev --require-sdk --install-deps
 hermes -p demo plugins install "file://$PWD#skills/hermes-dev" --ref "$(git rev-parse HEAD)" --enable
 ```
 
-After catalog admission the equivalent install command is `hermes -p demo plugins install hermes-dev --enable`. Choose one installation method. Never install a second copy of the skill. ## Private policy setup
+After catalog admission the equivalent install command is `hermes -p demo plugins install hermes-dev --enable`. Choose one installation method. Never install a second copy of the skill.
+
+## Private policy setup
 
 In a shell scoped to the new profile, check HERMES_HOME before creating the configuration.
 
