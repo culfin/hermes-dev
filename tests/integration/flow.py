@@ -10,7 +10,7 @@ import os,sys,json,subprocess,tempfile
 from pathlib import Path
 from hermes_cli import kanban_db as k
 from hermes_cli.kanban_db_connect import connect
-from hermes_cli.middleware import apply_llm_request_middleware as apply
+from hermes_cli.middleware import RequestBlocked, apply_llm_request_middleware as apply
 from model_tools import handle_function_call as invoke,get_tool_definitions
 from hermes_cli.plugins import discover_plugins
 home=Path(os.environ['HERMES_HOME'])
@@ -107,4 +107,15 @@ assert not done(**m)
 (w/'extra').unlink()
 assert done(**m)
 assert k.get_task(c,t).status=="done" and len(k.list_runs(c,t))==4
+def terminal_response(session):
+ try:
+  apply(dict(model='gpt-6.3-astra',input='synthetic'),session_id=session,provider='openai-codex',
+        model='gpt-6.3-astra',task_id=t,api_mode='codex_responses')
+ except RequestBlocked as stop:
+  return str(stop)
+ raise AssertionError('The completed run reached provider dispatch')
+
+assert terminal_response(sid)=='Done'
+assert 'Cannot verify' in terminal_response('unrelated')
+print('Completion routing OK')
 print('SUCCESS',board,len(k.list_runs(c,t)),k.get_task(c,t).status)

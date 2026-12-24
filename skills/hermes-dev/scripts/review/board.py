@@ -14,6 +14,10 @@ from . import evidence as g
 from . import routing
 
 
+class CompletedRun(ValueError):
+    """Only the final session of a committed completion may end its model loop."""
+
+
 @dataclass(frozen=True)
 class Card:
     home: Path
@@ -68,6 +72,18 @@ def read(ctx, args, *, comments=False):
             return None
         g.require(name in routing.BOARDS,'Workflow disabled. Check the profile policy.')
         run = t['current_run_id']
+        # Hermes may request a final response after kanban_complete released the claim.
+        # Check the durable finish and its owner in this same read transaction.
+        if (t['status']=='done' and run is None and not t['claim_lock']
+                and t['assignee']==name and session.session_id):
+            last = c.execute('SELECT id,profile,status,outcome,ended_at FROM task_runs '
+                             'WHERE task_id=? ORDER BY id DESC LIMIT 1', (task,)).fetchone()
+            if (last and last['profile']==name and last['status']=='done'
+                    and last['outcome']=='completed' and last['ended_at']
+                    and _event(c,task,last['id'],'owner_admitted').get('session_id')==session.session_id
+                    and c.execute("SELECT 1 FROM task_events WHERE task_id=? AND run_id=? "
+                                  "AND kind='completed'", (task,last['id'])).fetchone()):
+                raise CompletedRun('The assigned run has already completed.')
         active = c.execute('SELECT profile,status,claim_lock,claim_expires FROM task_runs '
                            'WHERE task_id=? AND id=?', (task, run)).fetchone()
         claim = _event(c, task, run, 'claimed')

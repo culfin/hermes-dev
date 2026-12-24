@@ -1,5 +1,26 @@
 # Operator handbook
 
+## Start here
+
+Use one named profile per board. Install the plugin once, set its private policy and run the offline tests before allowing any external review. The bundled skill loads as `hermes-dev:workflow`. The plugin starts with no authorized boards and no permission to submit to Claude.
+
+For a reproducible installation, review the [3.2 release](https://github.com/culfin/hermes-dev/releases/tag/v3.2.0) and resolve its Git tag to a commit. Verify that commit before installing. The command below uses the public repository directly, including while catalog review is pending.
+
+```sh
+git clone --branch v3.2.0 --depth 1 https://github.com/culfin/hermes-dev.git
+cd hermes-dev
+export HERMES_DEV_SHA="$(git rev-parse HEAD)"
+git show --stat "$HERMES_DEV_SHA"
+```
+
+After reviewing the files, run this command in an unused demo profile.
+
+```sh
+hermes -p demo plugins install 'culfin/hermes-dev#skills/hermes-dev' --ref "$HERMES_DEV_SHA" --enable
+```
+
+Skip the local install below if you used the public command. Continue with the private policy setup.
+
 ## Isolated installation
 
 Start with a clean, trusted Git checkout on macOS, Hermes 1.1.0 and an unused named profile and board called demo. Use a standard profile under the profiles directory of the local Hermes home. Check the [permissions](../skills/hermes-dev/README.md). Run from the repository root. This works before catalog admission.
@@ -10,7 +31,9 @@ hermes plugins validate skills/hermes-dev --require-sdk --install-deps
 hermes -p demo plugins install "file://$PWD#skills/hermes-dev" --ref "$(git rev-parse HEAD)" --enable
 ```
 
-After catalog admission the equivalent install command is `hermes -p demo plugins install hermes-dev --enable`. Choose one installation method. Never install a second copy of the skill. In a shell scoped to the new profile, check HERMES_HOME before creating the configuration.
+After catalog admission the equivalent install command is `hermes -p demo plugins install hermes-dev --enable`. Choose one installation method. Never install a second copy of the skill. ## Private policy setup
+
+In a shell scoped to the new profile, check HERMES_HOME before creating the configuration.
 
 ```sh
 (
@@ -134,6 +157,17 @@ The plugin reads GitHub through gh api on github.com for configured PR work. It 
 ## Local measurements
 
 With measure_usage enabled, SDK model response and error hooks record available numeric usage, elapsed seconds, provider, reported model, run and role in the plugin data directory under usage. Claude CLI attempts are separate entries. No prompts, replies, detailed errors or credentials are recorded. Missing fields mean unknown. Avoid summing overlapping provider totals and cache buckets. These are best-effort local records for observed workflow calls, not billing evidence. They exclude unobserved, auxiliary and external tools. Disable measurement and remove only the usage directory to clear local statistics.
+
+## Completion and troubleshooting
+
+After `kanban_complete`, Hermes can request another response after releasing its claim. The middleware returns `Done` locally for the final admitted session only. It checks the board, assigned profile, last completed run and completion event. This saves a model call and grants no further tool access. Use the card and its recorded evidence to confirm the outcome.
+
+| Symptom | What to check |
+| --- | --- |
+| Cannot verify worker route | Check the profile, current claim, owner session and completion event. Do not retry completion if the card is already done. |
+| Review waiting for approval | Compare the current packet in the active reviewer session. A new run needs a fresh receipt, even for an identical diff. |
+| Review blocked after a timeout | Inspect the prior attempt before resuming the same card. If delivery is uncertain, reconcile it before sending anything. |
+| Missing acceptance results | Check the runner's suite, Git tree and test IDs against the complete acceptance record. Do not remove criteria to make tests pass. |
 
 ## Recovery
 

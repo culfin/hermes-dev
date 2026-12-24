@@ -71,6 +71,9 @@ def route(ctx, event):
         request = thaw(event.request)
         request["model"] = selected["model"]
         return middleware.ReplaceRequest(request, reasoning=middleware.EffortEdit(selected["effort"]))
+    except gate.board.CompletedRun:
+        # The SDK returns this text locally without sending another model request.
+        return middleware.BlockRequest("Done")
     except Exception:
         return middleware.BlockRequest("Cannot verify worker route. Check the card and profile.")
 
