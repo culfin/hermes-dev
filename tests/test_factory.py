@@ -128,7 +128,7 @@ if sys.argv[1]=='auth':
 else:
  assert '--tools' in sys.argv and sys.argv[sys.argv.index('--tools')+1]==''
  assert json.load(sys.stdin)['board']=='demo'
- print(json.dumps(dict(result='PASS\\nSpelling checked.',modelUsage={'claude-sonnet-5-6':{}})))
+ print(json.dumps(dict(result='PASS\\nAcceptance: Spelling checked.\\nCorrectness: No regression.',modelUsage={'claude-sonnet-5-6':{}})))
 """)
             fake.chmod(0o700)
             self.assertEqual(call(data).returncode,2)
@@ -136,6 +136,11 @@ else:
             response = call(data)
             self.assertEqual(response.returncode,0,response.stderr)
             self.assertEqual(json.loads(response.stdout)["packet"],gate.sha(data))
+            approved=fake.read_text()
+            for field in ("Acceptance:", "Correctness:"):
+                fake.write_text(approved.replace(field,"Other:"))
+                self.assertEqual(call(data).returncode,2)
+            fake.write_text(approved)
             self.assertEqual(call(data.replace(b"demo",b"unknown")).returncode,2)
             self.assertEqual(call(data.replace(b"Test",b"private key")).returncode,2)
 

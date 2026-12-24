@@ -30,6 +30,7 @@ class Card:
     metadata: dict
     key: str
     comments: tuple
+    contract: str
 
     def identity(self):
         return (self.home, self.task, self.run, self.session, self.key)
@@ -61,7 +62,7 @@ def read(ctx, args, *, comments=False):
         c.execute('PRAGMA query_only=ON')
         c.execute('BEGIN')
         t = c.execute('SELECT id,title,body,skills,status,current_run_id,assignee,claim_lock,claim_expires,'
-                      'workspace_kind,workspace_path,project_id,model_override,provider_override,reasoning_effort FROM tasks WHERE id=?', (task,)).fetchone()
+                      'completion_contract,workspace_kind,workspace_path,project_id,model_override,provider_override,reasoning_effort FROM tasks WHERE id=?', (task,)).fetchone()
         g.require(t is not None, 'Unknown task.')
         if routing.SKILL not in json.loads(t['skills'] or '[]'):
             return None
@@ -97,10 +98,15 @@ def read(ctx, args, *, comments=False):
             g.require(rows[-1]['outcome']=='changes_requested','Unconfirmed role transition.')
         messages = tuple(r[0] for r in c.execute(
             "SELECT body FROM task_comments WHERE task_id=? AND body LIKE '%PASS%'", (task,))) if comments else ()
-        key = g.sha(g.encode([dict(t) | {'claim_expires': None}, role, owner, [dict(r) for r in rows]]))
+        # Native CI can bind OWNER/REPO to its first URL even when checks fail.
+        # Keep the repository stable in the identity. Verification pins the exact URL separately.
+        contract=t['completion_contract'] or 'local-only'
+        repo=contract.removeprefix('https://github.com/').split('/pull/')[0]
+        identity=dict(t,claim_expires=None,completion_contract=repo)
+        key = g.sha(g.encode([identity, role, owner, [dict(r) for r in rows]]))
         finding = (rows[-1]['summary'] or '') if role=='fix' else ''
         return Card(home,task,run,owner,root,t['title']+'\n'+(t['body'] or ''),finding,role,returns,
-                    prior['id'] if prior else 0,writer,meta,key,messages)
+                    prior['id'] if prior else 0,writer,meta,key,messages,contract)
 
 
 def marker(ctx, card, kind, value=None):
@@ -118,3 +124,46 @@ def marker(ctx, card, kind, value=None):
     except FileExistsError:
         g.require(kind=='handoff' and path.read_text()==token,
                   'Prior review attempt or different handoff. Reconcile this card first.')
+
+
+def status(ctx, task):
+    """Read one assigned workflow task. Never claim, dispatch, or write a card."""
+    try:
+        name=ctx.services.profile
+        home=Path(ctx.services.profile_home).resolve()
+        g.require(name in routing.BOARDS and home==routing.HOME and home.name==name
+                  and home.parent.name=='profiles' and not ctx.session.kanban_task_id
+                  and not ctx.session.in_delegated_child(include_subprocesses=True),
+                  'Use the project chat. Workers need kanban_show.')
+        db=home.parent.parent/'kanban'/'boards'/name/'kanban.db'
+        g.require(db.resolve(strict=True)==db,'Wrong board.')
+        with closing(sqlite3.connect(db.as_uri()+'?mode=ro',uri=True,timeout=2)) as c:
+            c.row_factory=sqlite3.Row
+            c.execute('PRAGMA query_only=ON')
+            c.execute('BEGIN')
+            row=c.execute('SELECT id,title,status,assignee,current_run_id,result,last_failure_error,skills '
+                          'FROM tasks WHERE id=? AND assignee=? AND tenant IS NULL',(task,name)).fetchone()
+            g.require(row and routing.SKILL in json.loads(row['skills'] or '[]'),'Check task and board.')
+            data=dict(row)
+            del data['skills']
+            def rows(sql):
+                return [dict(r) for r in c.execute(sql,(task,))]
+            runs=rows('SELECT id,status,outcome,summary,error FROM task_runs WHERE task_id=? ORDER BY id DESC LIMIT 1')
+            comments=rows('SELECT author,body FROM task_comments WHERE task_id=? ORDER BY id DESC LIMIT 1')
+            blocks=rows("SELECT payload FROM task_events WHERE task_id=? AND kind='blocked' ORDER BY id DESC LIMIT 1")
+            parents=rows('SELECT parent_id,status FROM task_links LEFT JOIN tasks ON tasks.id=parent_id WHERE child_id=?')
+            reason=json.loads(blocks[0]['payload'] or '{}').get('reason') if blocks and row['status']=='blocked' else None
+            data.update(board=name, last_run=runs[0] if runs else None, blocked_reason=reason,
+                        parents=parents, last_comment=comments[0] if comments else None,
+                        details_required_for_action=True)
+            if row['status'] in ('blocked','triage') or parents:
+                data['check_full_history']=True
+            def limit(value):
+                if isinstance(value,dict):
+                    return {k:limit(v) for k,v in value.items()}
+                if isinstance(value,str) and len(value)>320:
+                    return value[:320]+'… [kanban_show]'
+                return value
+            return json.dumps(limit(data),ensure_ascii=False,separators=(',',':'))
+    except Exception:
+        return json.dumps({'blocked':'Status unavailable. Check assignment and use kanban_show with proper access.'})

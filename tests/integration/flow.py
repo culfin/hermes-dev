@@ -35,7 +35,7 @@ git('worktree','add','-qb','fix',str(w))
 ts=['kanban','skills','hermes_review']
 discover_plugins()
 names=[x['function']['name'] for x in get_tool_definitions(enabled_toolsets=ts,quiet_mode=True,skip_tool_search_assembly=True)]
-assert 'hermes_review' in names
+assert {'hermes_review','hermes_status','hermes_verify'} <= set(names)
 sid='lead'
 def call(name,**args):
  res=json.loads(invoke(name,args,session_id=sid,enabled_toolsets=ts))
@@ -49,6 +49,9 @@ for label,model in [('SQL migration','gpt-6.3-astra'),('Tippfehler','gpt-6.2-sol
  row=k.get_task(c,t)
  assert row.model_override==model,(row.model_override,model)
  assert row.status=='blocked' and row.workspace_path==str(w)
+read=call('hermes_status',task_id=t)
+assert read['status']=='blocked' and read['blocked_reason']=='initial_status' and 'worker_context' not in read
+assert not k.list_runs(c,t)
 k.unblock_task(c,t)
 args=dict(board=board,task_id=t)
 def claim(review=False):
@@ -76,7 +79,10 @@ def submit():
  assert call('kanban_request_review',**args,summary='tested',metadata={'base':base}).get('ok')
  claim(True)
  assert not done(claude_receipt='PASS')
- params=dict(base=base,criteria='Elapsed minutes',tests='test_calc.py')
+ params=dict(base=base,criteria='Elapsed minutes')
+ assert 'blocked' in call('hermes_review',**params)
+ checked=call('hermes_verify',base=base)
+ assert checked['verified']['passed']==1
  prep=call('hermes_review',**params)
  assert prep['submitted']==False
  params['approved_sha256']=prep['packet']

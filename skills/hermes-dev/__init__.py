@@ -1,10 +1,10 @@
 """One SDK activation owns the workflow, review tool and safety hooks."""
 from collections.abc import Mapping
 from hermes_sdk import Plugin, ToolCall, middleware, tool
-from hermes_sdk.hooks import ModifyArgs, ToolBlock, ReplaceResult
+from hermes_sdk.hooks import ModifyArgs, ToolBlock, model
 
 from .scripts import review as gate
-from .scripts.review import routing
+
 
 def thaw(value):
     """Make an editable copy of an SDK snapshot without touching the original."""
@@ -20,10 +20,22 @@ plugin.skill("workflow", "SKILL.md")
 
 
 @plugin.tool(toolset="hermes_review")
-def hermes_review(ctx: ToolCall, base: str, criteria: str, tests: str,
+def hermes_status(ctx: ToolCall, task_id: str) -> str:
+    """Read one compact project card in chat. For work or unresolved decisions use kanban_show."""
+    return gate.board.status(ctx, task_id)
+
+
+@plugin.tool(toolset="hermes_review")
+def hermes_verify(ctx: ToolCall, base: str, published_pr: str = "") -> str:
+    """Run the operator-approved verifier as reviewer. PR work requires the exact published URL."""
+    return gate.verify(ctx, base, published_pr)
+
+
+@plugin.tool(toolset="hermes_review")
+def hermes_review(ctx: ToolCall, base: str, criteria: str,
                   approved_sha256: str = "") -> str:
     """Preview a review packet locally. Repeat with its explicitly approved digest to ask Claude."""
-    return gate.review(ctx, dict(base=base, criteria=criteria, tests=tests, approved_sha256=approved_sha256))
+    return gate.review(ctx, dict(base=base, criteria=criteria, approved_sha256=approved_sha256))
 
 
 @plugin.on(tool.edit_args)
@@ -48,14 +60,6 @@ def authorize(ctx, event):
         return ToolBlock(str(exc) if type(exc) is ValueError else "Cannot verify the active work item.")
 
 
-@plugin.on(tool.transform_result)
-def compact(ctx, event):
-    if event.tool_name == "kanban_show":
-        text = routing.compact(event.tool_name, thaw(event.args), event.result)
-        if text:
-            return ReplaceResult(text)
-
-
 @plugin.middleware(middleware.llm_request)
 def route(ctx, event):
     try:
@@ -69,3 +73,13 @@ def route(ctx, event):
         return middleware.ReplaceRequest(request, reasoning=middleware.EffortEdit(selected["effort"]))
     except Exception:
         return middleware.BlockRequest("Cannot verify worker route. Check the card and profile.")
+
+
+@plugin.on(model.request.finished)
+def observed_response(ctx, event):
+    gate.metrics.observe(ctx, event, False)
+
+
+@plugin.on(model.request.failed)
+def observed_failure(ctx, event):
+    gate.metrics.observe(ctx, event, True)
