@@ -32,9 +32,9 @@ def hermes_verify(ctx: ToolCall, base: str, published_pr: str = "") -> str:
 
 
 @plugin.tool(toolset="hermes_review")
-def hermes_review(ctx: ToolCall, base: str, criteria: str,
+def hermes_review(ctx: ToolCall, base: str, criteria: str = "",
                   approved_sha256: str = "") -> str:
-    """Preview a review packet locally. Repeat with its explicitly approved digest to ask Claude."""
+    """Omit criteria to use every card requirement. Preview first. An operator must approve this run and digest."""
     return gate.review(ctx, dict(base=base, criteria=criteria, approved_sha256=approved_sha256))
 
 

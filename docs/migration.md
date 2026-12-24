@@ -1,5 +1,9 @@
 # Migration and rollback
 
+## From 3.1 to 3.2
+
+Use a fresh isolated profile. Retain the previous pin and approved configuration. Finish or safely block old work before switching. Never migrate active claims, approval records or existing proofs. Update the verifier, configure exact test references and check interactive approval in the same reviewer run. Rehearse both rejection and success. Do not cut over if an application runner or approval channel is unavailable. Restore the previous package and its matching policy together for rollback.
+
 ## From 3.0 to 3.1
 
 Keep the previous pin and private policy. Finish or safely block open work in the original profile. Test 3.1 in a fresh profile and create its policy from the new template. A 3.0 policy lacks required keys and disables the workflow. Set verify_bin, gh_bin where required, ui_required, retry_epoch and measure_usage. Review every setting before enabling submission. The review tool no longer accepts test text. Use hermes_verify first. Validate one failure and a fresh pass in a disposable worktree.

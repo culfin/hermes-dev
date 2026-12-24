@@ -2,7 +2,7 @@
 import json
 import threading
 import time
-from . import board, routing, verification, metrics
+from . import board, routing, verification, metrics, contract, operator_gate
 from pathlib import Path
 from . import evidence as g
 
@@ -21,6 +21,7 @@ def verify(ctx, base, published_pr=""):
         card = board.read(ctx,{})
         g.require(card and card.role=='review' and not board.marker(ctx,card,'handoff'),
                   'Requires an independent review without pending handoff.')
+        contract.current(card)
         state, diff = g.snapshot(card.root,base)
         g.require(state==card.metadata['factory_state'],'Changed since handoff.')
         verification.remote(card,state,published_pr)
@@ -55,6 +56,10 @@ def model_route(ctx):
     card = board.read(ctx, {})
     if not card:
         return None
+    if card.role=='review':
+        contract.current(card)
+    else:
+        contract.criteria(card.brief)
     verification.preflight(card)
     prior = card.metadata.get('factory_route', {})
     route = routing.decision(card.brief, card.role, card.returns, card.finding, prior_high=prior.get('risk')=='high')
@@ -64,6 +69,7 @@ def model_route(ctx):
 def handoff(card, args):
     from . import reuse
     reuse.require_plan(card.brief)
+    contract.criteria(card.brief)
     g.require(card.role!='review', 'A reviewer cannot request self-review.')
     g.require(args.get('reviewer') in (None, '', card.home.name), 'Cross-profile review refused.')
     meta = dict(args.get('metadata') or {})
@@ -71,7 +77,7 @@ def handoff(card, args):
     if card.role=='fix' and card.metadata.get('factory_state')==state:
         g.require(card.metadata.get('retry_epoch',0)!=routing.POLICY['retry_epoch'],
                   'Unchanged rejected revision. Resolve the finding before resubmitting.')
-    meta.update(retry_epoch=routing.POLICY['retry_epoch'],factory_state=state, factory_route=routing.decision(card.brief,'review',card.returns,diff),
+    meta.update(scope_sha256=contract.scope(card),retry_epoch=routing.POLICY['retry_epoch'],factory_state=state, factory_route=routing.decision(card.brief,'review',card.returns,diff),
                 worker_session_id=card.session)
     return {'metadata':meta}
 
@@ -90,6 +96,7 @@ def prepare(ctx, name, args, *, check_quota=False):
 def authorize(ctx, name, args):
     if name=='kanban_unblock':
         if ctx.services.profile in routing.BOARDS:
+            contract.release(ctx.services.profile_home,args,{routing.SKILL})
             from . import reuse
             reuse.unblock(ctx.services.profile_home,args,routing.SKILL)
         return
@@ -125,6 +132,7 @@ def authorize(ctx, name, args):
         return
     from . import reuse
     reuse.review(card.brief,args.get("metadata"))
+    contract.current(card)
     proof = _proof
     g.require(not _lock.locked() and proof and proof[0]==card.identity(),'No current independent Claude PASS.')
     _,digest,state,result = proof
@@ -155,8 +163,10 @@ def review(ctx,args):
         g.require(_verified and _verified[0][:2]==(card.identity(),card.metadata['factory_state']),
                   'Run hermes_verify on this revision first.')
         evidence=json.dumps(_verified[1],sort_keys=True,separators=(',',':'))
+        agreed = g.encode(contract.current(card)).decode()
+        g.require(args.get('criteria','') in ('',agreed),'Use the complete card criteria without edits.')
         def package():
-            return g.package(card.root,card.home.name,card.task,card.prior,args['base'],args['criteria'],evidence)
+            return g.package(card.root,card.home.name,card.task,card.prior,args['base'],agreed,evidence)
         data = package()
         state = json.loads(data)['state']
         g.require(state==card.metadata['factory_state'],'Worktree differs from the submitted state.')
@@ -165,11 +175,12 @@ def review(ctx,args):
             return json.dumps(_proof[3])
         _proof = None
         if not args.get('approved_sha256'):
-            return json.dumps(dict(packet=digest,submitted=False,state=state))
+            return json.dumps(dict(packet=digest,submitted=False,state=state,task=card.task,run=card.run,criteria=json.loads(agreed),proof=_verified[1]))
         g.require(args['approved_sha256']==digest,'The approved packet has changed.')
         g.require(routing.POLICY['review_enabled'] is True,'Review is disabled.')
         g.require(card.identity()==board.read(ctx,args).identity(),'Worker claim changed.')
         verification.remote(card,state,_verified[0][2])
+        operator_gate.receipt(card.home,card.task,card.run,digest)
         board.marker(ctx,card,'attempt',digest)
         start=time.monotonic()
         result=None

@@ -5,7 +5,7 @@ def install_runner(home):
 import json,sys,subprocess
 r=json.load(sys.stdin)
 subprocess.run([sys.executable,'-B','test_calc.py'],cwd=r['worktree'],check=True,stdout=sys.stderr)
-print(json.dumps(dict(ok=True,passed=1,tree=r['state']['tree'])))
+print(json.dumps(dict(ok=True,suite='clock',results={'A1':'clock.duration'},passed=1,tree=r['state']['tree'])))
 """)
     runner.chmod(0o700)
     return str(runner)

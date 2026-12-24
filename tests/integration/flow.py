@@ -42,7 +42,7 @@ def call(name,**args):
  print(name,str(res)[:148],flush=True)
  return res
 def create(label):
- return call('kanban_create',title=label,body='Tippfehler',board=board,project='',workspace_path=str(w),workspace_kind='worktree',assignee=board,skills=['hermes-dev:workflow'],idempotency_key=root.name+label,initial_status='blocked')
+ return call('kanban_create',title=label,body='Fix typo\nacceptance={"A1":"Elapsed minutes"}',board=board,project='',workspace_path=str(w),workspace_kind='worktree',assignee=board,skills=['hermes-dev:workflow'],idempotency_key=root.name+label,initial_status='blocked')
 for label,model in [('SQL migration','gpt-6.3-astra'),('Tippfehler','gpt-6.2-sol')]:
  t=create(label)['task_id']
  assert create(label)['task_id']==t
@@ -79,13 +79,17 @@ def submit():
  assert call('kanban_request_review',**args,summary='tested',metadata={'base':base}).get('ok')
  claim(True)
  assert not done(claude_receipt='PASS')
- params=dict(base=base,criteria='Elapsed minutes')
+ params=dict(base=base)
  assert 'blocked' in call('hermes_review',**params)
  checked=call('hermes_verify',base=base)
  assert checked['verified']['passed']==1
  prep=call('hermes_review',**params)
  assert prep['submitted']==False
  params['approved_sha256']=prep['packet']
+ assert 'blocked' in call('hermes_review',**params)
+ import runpy
+ gate=runpy.run_path(str(home/'plugins/hermes-dev/scripts/review/operator_gate.py'))
+ gate['receipt'](home,t,prep['run'],prep['packet'],issue=True)
  return call('hermes_review',**params),params
 res,params=submit()
 assert res['review'].startswith('CHANGES')

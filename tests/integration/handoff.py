@@ -52,7 +52,7 @@ class Lab(unittest.TestCase):
   (self.w/'test_calc.py').write_text('from calc import elapsed\nassert elapsed(1430,10)==20\nassert elapsed(1,1)==0\nassert elapsed(1,4)==3\n')
   subprocess.check_call([sys.executable,'-B','test_calc.py'],cwd=self.w)
   def create():
-   return k.create_task(c,title='[LAB] time',body='/dev debug',assignee=self.board,workspace_kind='worktree',workspace_path=str(self.w),skills=['hermes-dev:workflow'],initial_status='blocked',completion_contract='local-only',idempotency_key='same-key')
+   return k.create_task(c,title='[LAB] time',body='/dev debug\nacceptance={"A1":"Elapsed minutes"}',assignee=self.board,workspace_kind='worktree',workspace_path=str(self.w),skills=['hermes-dev:workflow'],initial_status='blocked',completion_contract='local-only',idempotency_key='same-key')
   self.t=t=create()
   self.ctx.session.kanban_task_id=t
   self.assertEqual(t,create())
@@ -91,11 +91,12 @@ class Lab(unittest.TestCase):
   checked=json.loads(review.verify(self.ctx,self.base,url))
   self.assertIn('verified',checked)
   evidence=json.dumps(checked['verified'],sort_keys=True,separators=(',',':'))
-  self.req=dict(base=self.base,criteria='Zeitfenster in Minuten vorwärts modulo 1440, gleich bedeutet 0.')
+  self.req=dict(base=self.base,criteria='{"A1":"Elapsed minutes"}')
   prepared=json.loads(review.review(self.ctx,self.req))
   self.assertIn("packet",prepared)
   self.req['approved_sha256']=prepared['packet']
-  return g.package(self.w,self.board,self.t,self.r,self.base,'Zeitfenster in Minuten vorwärts modulo 1440, gleich bedeutet 0.',evidence)
+  review.operator_gate.receipt(self.ctx.services.profile_home,self.t,prepared['run'],prepared['packet'],issue=True)
+  return g.package(self.w,self.board,self.t,self.r,self.base,'{"A1":"Elapsed minutes"}',evidence)
  def issue(self,packet):
   with patch.object(g.subprocess,'run',wraps=subprocess.run) as call:
    orig=call._mock_wraps

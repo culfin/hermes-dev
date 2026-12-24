@@ -6,7 +6,9 @@ Keep implementation, requested changes and acceptance on one Hermes Kanban card.
 
 Use a dedicated named macOS profile with a matching board, Git worktrees and Hermes 1.1.0. Enable the kanban, skills and hermes_review toolsets. The installed policy template authorizes no boards and disables review submission. Copy scripts/review/policy.json from the installed plugin to `$HERMES_HOME/hermes-dev/policy.json` in the target profile. Set boards to a list containing only its name. Verify the configured Codex models and use a fresh session. Never enable two workflow versions together.
 
-Configure the new 3.1 policy from its template. Set verify_bin to a trusted verifier outside the worktree. For PR work configure gh_bin and required CI checks. The reviewer uses hermes_verify before hermes_review. The chat can use hermes_status without starting a worker.
+Configure the 3.2 policy from its template. Set verify_bin to a trusted verifier outside the worktree. For PR work configure gh_bin and required CI checks. The reviewer uses hermes_verify before hermes_review. The chat can use hermes_status without starting a worker.
+
+A 3.2 reviewer uses the card acceptance record and a trusted per-ID test report. Before sending a packet the operator must confirm its digest in an interactive terminal using scripts/review/operator_gate.py approve-review. Scoped approval files live in the profile under hermes-dev/approvals. A same-user shell can modify local files. Isolate untrusted workers. Optional offline issue selection and delivery checks never start a worker or dispatch changes.
 
 ## Permissions and limits
 

@@ -5,9 +5,11 @@ from .evidence import require
 
 from .settings import POLICY, BOARDS, RISK, second, HOME
 COMPLEX=re.compile(r'architektur|refactor|architecture|database|feature|schnittstelle|api\b|berechnung|rechenkern|abrechnung|medizin|mehrere module|komplex|concurren|designsystem',re.I)
-SIMPLE=re.compile(r'\b(?:typo|small fix|tippfehler|doku|docs|klein\w*|regressionstest|testabdeckung|lokaler fix|textkorrektur)\b',re.I)
+SIMPLE=re.compile(r'\b(?:spelling error|typo|small fix|tippfehler|doku|docs|klein\w*|regressionstest|testabdeckung|lokaler fix|textkorrektur)\b',re.I)
 
 def decision(brief,role,returns=0,diff='',prior_high=False):
+    # Exclude only exact administrative phrases. Keep risk signals in the diff.
+    brief=re.sub(r'(?im)(^|[.!]\s+)(?:no deployment|authorized for local tests only|kein deployment|keine deployments)\b(?=\s*(?:[.!]|$))',r'\1',brief)
     text=brief+'\n'+diff
     high=bool(prior_high or RISK.search(text) or COMPLEX.search(text) or returns>=2 or len(diff)>12000)
     simple=role!="review" and not high and (role=='fix' or SIMPLE.search(brief))
@@ -51,7 +53,10 @@ def creation(args,home,*,check_quota=True):
     if args.get('project')=='':
         require(args.get('initial_status')=='blocked' and Path(args.get('workspace_path','')).is_absolute(),
                 'Create lab tasks blocked with an absolute path')
-    from . import reuse
+    from . import reuse, contract
+    contract.key(args.get('idempotency_key'))
+    if args.get('initial_status')!='blocked':
+        contract.criteria((args.get('title') or '')+'\n'+(args.get('body') or ''))
     reuse.create(args)
     route=available(home,decision(args.get('title','')+' '+(args.get('body') or ''),'build'),check_quota=check_quota)
     return {k:route[k] for k in ('model','provider')}
