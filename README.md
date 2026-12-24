@@ -1,12 +1,12 @@
 # Hermes Dev
 
-Hermes Dev 3.1.0 is a community plugin for macOS. One pinned installation provides a Kanban workflow, risk-based model selection and a Claude review gate. A status question reads the existing card. A rejected review returns the same card to its worktree. A changed snapshot invalidates acceptance.
+Hermes Dev 3.2.0 is a community plugin for macOS. One pinned installation provides a Kanban workflow, risk-based model selection and a Claude review gate. A status question reads the existing card. A rejected review returns the same card to its worktree. A changed snapshot invalidates acceptance.
 
 Read the [permissions and limitations](skills/hermes-dev/README.md) before installation. The workflow, handbook and tool names are in English. This package is independent of any standalone development skill.
 
 ## Upgrade notes
 
-Start with the [3.1 migration checklist](docs/migration.md). This version requires a trusted test runner and a fresh policy. Use hermes_status for a brief read in project chat. Only an independent reviewer can invoke hermes_verify and submit the verified package through hermes_review. PR work uses the Hermes completion contract. Publication, merging and deployment remain separate actions.
+Start with the [3.2 migration checklist](docs/migration.md). This version requires a trusted per-criterion test runner, an acceptance record, and an operator receipt for each external review. See the [operator handbook](docs/operations.md). Use hermes_status for a brief read in project chat. Only an independent reviewer can invoke hermes_verify and submit the verified package through hermes_review. PR work uses the Hermes completion contract. Publication, merging and deployment remain separate actions.
 
 ## Install from GitHub
 

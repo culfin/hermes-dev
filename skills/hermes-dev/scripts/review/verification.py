@@ -6,7 +6,7 @@ import re
 import subprocess
 import tempfile
 
-from . import evidence as g, routing
+from . import evidence as g, routing, contract
 
 _PR = re.compile(r'https://github[.]com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/([1-9][0-9]*)')
 _UI = re.compile(r'(?im)^diff --git .*\.(?:html?|css|scss|less|jsx?|tsx?|vue|svelte|swift|xib|storyboard|dart|qml|astro|svg)$')
@@ -47,7 +47,7 @@ def invoke(argv, payload, timeout):
         result = subprocess.run(argv, cwd=cwd, input=g.encode(payload) if payload else b'',
             capture_output=True, timeout=timeout, env={k:os.environ[k] for k in _ENV if k in os.environ})
     g.require(result.returncode==0 and len(result.stdout)<=65536, 'Check failed or output too large.')
-    value=json.loads(result.stdout)
+    value=json.loads(result.stdout,object_pairs_hook=contract.unique)
     g.require(type(value) is dict, 'Expected one JSON object.')
     return value
 
@@ -64,15 +64,16 @@ def remote(card, state, url):
               'Commit the reviewed candidate in a clean worktree before PR verification.')
     path='repos/'+match[1]+'/pulls/'+match[2]
     pr=invoke([executable('gh_bin',card.root),'api','--hostname','github.com',path,
-               '--jq','{url:.html_url,head:.head.sha,base:.base.sha,state:.state}'],None,20)
+               '--jq','{url:.html_url,head:.head.sha,base:.base.sha,state:.state,draft:.draft}'],None,20)
     g.require(pr.get('url')==url and pr.get('head')==state['head'] and pr.get('base')==state['base']
-              and pr.get('state')=='open', 'PR or base changed. Reconcile this card before retrying.')
+              and pr.get('state')=='open' and pr.get('draft') is False, 'PR or base changed. Reconcile this card before retrying.')
 
 
 def execute(card, state, diff, url):
     ui=bool(routing.POLICY['ui_required'] or _UI.search(diff)
             or re.search(r'(?i)\b(ui|frontend|browser|oberfläche|layout)\b',card.brief))
-    request=dict(worktree=str(card.root), state=state, published_pr=url, browser_required=ui)
+    expected=contract.current(card)
+    request=dict(criteria=expected,worktree=str(card.root), state=state, published_pr=url, browser_required=ui)
     runner=executable('verify_bin',card.root)
     runner_hash=g.sha(Path(runner).read_bytes())
     response=invoke([runner],request,120)
@@ -80,9 +81,14 @@ def execute(card, state, diff, url):
               and type(response.get('passed')) is int and response['passed']>0,
               'Require positive test count for the current tree.')
     g.require(g.sha(Path(runner).read_bytes())==runner_hash, 'Verifier changed during execution.')
-    proof=dict(tree=state['tree'],passed=response['passed'],published_pr=url,
+    refs=contract.results(response,expected)
+    proof=dict(**refs,tree=state['tree'],passed=response['passed'],published_pr=url,
                runner=runner_hash,report=g.sha(g.encode(response)))
     if ui:
+        if url:
+            g.require(response.get('local_ok') is True and response.get('local_tree')==state['tree'],
+                      'Require a local browser check on the same revision before preview.')
+            proof['local_ok']=True
         expected='preview' if url else 'local'
         g.require(response.get('browser')==expected and response.get('browser_ok') is True
                   and response.get('browser_tree')==state['tree']
