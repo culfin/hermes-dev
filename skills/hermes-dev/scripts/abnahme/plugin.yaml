@@ -1,6 +1,0 @@
-name: claude-abnahme
-version: "2.0.0"
-description: "Claude-Abnahme für Hermes-Codekarten im Kanban-Worker"
-provides_hooks:
-  - pre_tool_call
-  - transform_tool_result
