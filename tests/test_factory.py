@@ -16,6 +16,26 @@ from review import routing
 
 
 class FactoryTests(unittest.TestCase):
+    def test_invalid_policy_disables_workflow(self):
+        from review import settings
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve() / "demo"
+            home.mkdir()
+            config = home / "policy.json"
+            valid = dict(json.loads(settings.TEMPLATE.read_text()), boards=["demo"],
+                         review_enabled=True, claude_bin=str(home / "review"))
+            with unittest.mock.patch.multiple(settings, HOME=home, CONFIG=config):
+                config.write_text(json.dumps(valid))
+                self.assertEqual(settings.load(), valid)
+                for key, value in [("quota_stop", 101), ("quota_stop", True),
+                                   ("quota_stop", 0), ("quota_probe", False),
+                                   ("quota_probe", "relative"), ("claude_bin", ""),
+                                   ("claude_bin", "relative"), ("second", "unknown")]:
+                    with self.subTest(key=key, value=value):
+                        config.write_text(json.dumps({**valid, key: value}))
+                        self.assertEqual(settings.load()["boards"], [])
+                        self.assertFalse(settings.load()["review_enabled"])
+
     def test_routes(self):
         for prompt, role, retries, expected in [
             ("Tippfehler", "build", 0, "routine"),

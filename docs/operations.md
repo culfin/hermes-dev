@@ -24,7 +24,7 @@ After catalog admission the equivalent install command is `hermes -p demo plugin
 )
 ```
 
-Keep all template keys. The policy must be a regular profile-local file. An absent, invalid or linked policy can leave the workflow disabled. Have an operator edit it outside worker sessions.
+Keep all template keys. The policy must be a regular profile-local file. An absent, invalid or linked policy disables workflow authorization. Check the threshold, model aliases and absolute executable paths before dispatch. Have an operator edit it outside worker sessions.
 
 | Key | Setting |
 | --- | --- |
@@ -32,7 +32,7 @@ Keep all template keys. The policy must be a regular profile-local file. An abse
 | provider | Use openai-codex with the Hermes subscription provider. |
 | routine, standard, review | Select available model IDs for small tasks, regular work and review. Verify access independently of the cache. |
 | second, critical_second | Claude Code aliases sonnet or opus. Critical or large packets escalate. |
-| quota_probe, quota_stop | Optional trusted absolute executable path. Accept the profile name as the only argument and print JSON such as {"windows":[{"percent":32}]}. Every window must be below the threshold. An empty path disables this check. |
+| quota_probe, quota_stop | Optional trusted absolute executable path. Accept the profile name as the only argument and print JSON such as {"windows":[{"percent":32}]}. Set a numeric threshold above 0 and at most 100. Every window must be below the threshold. An empty path disables this check. |
 | claude_bin, review_enabled | Absolute trusted Claude Code executable and boolean permission for review submissions. Start disabled. Verify subscription, permissions and allowed data before enabling. |
 
 Add kanban, skills and hermes_review to the existing enabled toolsets. Use a new session after configuration changes. Verify that skill_view can load hermes-dev:workflow and project.md and that hermes_review is available. If activation fails, stop dispatch until the checks pass.

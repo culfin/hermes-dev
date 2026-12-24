@@ -24,6 +24,17 @@ def load():
         if not all(isinstance(policy[key],str) and policy[key].strip() for key in
                    ('routine','standard','review','second','critical_second','provider')):
             raise ValueError('Check model settings')
+        limit = policy['quota_stop']
+        if type(limit) not in (int, float) or not 0 < limit <= 100:
+            raise ValueError('Check quota threshold')
+        for key in ('quota_probe', 'claude_bin'):
+            path = policy[key]
+            if not isinstance(path, str) or (path and not Path(path).is_absolute()):
+                raise ValueError('Expected an absolute executable path')
+        if policy['review_enabled'] and not policy['claude_bin']:
+            raise ValueError('Missing review executable')
+        if any(policy[k] not in ('sonnet', 'opus') for k in ('second', 'critical_second')):
+            raise ValueError('Check review aliases')
         return policy
     except (OSError,ValueError,TypeError):
         return defaults
